@@ -1,0 +1,16 @@
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/
+
+# Dependencies (none expected — this is a static single-file app)
+node_modules/
+
+# Local test / preview artifacts
+.playwright-mcp/
+outliner-demo.png
+outliner-seed-light.png
+*.log
