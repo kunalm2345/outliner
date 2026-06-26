@@ -18,7 +18,7 @@
     --panel:     #ffffff;
     --ink:       #16181d;
     --muted:     #6b7280;
-    --faint:     #9aa1ac;
+    --faint:     #6d727c;
     --line:      #e6e6e3;
     --line-2:    #d6d7d2;
     --btn:       #ffffff;
@@ -34,7 +34,7 @@
       --panel:     #14171d;
       --ink:       #e7e8ea;
       --muted:     #9aa1ad;
-      --faint:     #6b7382;
+      --faint:     #9aa3b1;
       --line:      #242832;
       --line-2:    #313644;
       --btn:       #1a1e25;
@@ -396,9 +396,10 @@
   var lastIn = null, lastOut = "";
   function treeOf(text){
     if(text === lastIn) return lastOut;
-    lastIn = text;
-    lastOut = render(build(parse(text)));
-    return lastOut;
+    var result = render(build(parse(text)));  // compute first; only commit cache on success
+    lastIn = text;                            // so a throw can never poison the memo / hide stale output
+    lastOut = result;
+    return result;
   }
 
   /* ===================== render loop (rAF coalesced) ===================== */
@@ -454,7 +455,7 @@
 
   // Apply a per-line transform to every full line touched by the selection (block indent/outdent).
   function applyBlock(mapLine, isOutdent){
-    var v = ta.value, s = ta.selectionStart, e = ta.selectionEnd;
+    var v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, dir = ta.selectionDirection;
     var bStart = lineStart(v, s);
     var ref = e > s ? e - 1 : e;          // selection ending exactly at a line start excludes that line
     var lStart = lineStart(v, ref);
@@ -475,7 +476,9 @@
       else { caret = s - Math.min(-firstDelta, s - bStart); }
       ta.setSelectionRange(caret, caret);
     }else{
-      ta.setSelectionRange(bStart, bStart + newBlock.length);
+      // keep the same lines selected, preserving the user's anchor/focus order (backward selections)
+      try{ ta.setSelectionRange(bStart, bStart + newBlock.length, dir === "backward" ? "backward" : "forward"); }
+      catch(_){ ta.setSelectionRange(bStart, bStart + newBlock.length); }
     }
   }
 
@@ -500,8 +503,13 @@
     insertText("\n" + lead);
   }
 
+  // On WebKit/Safari the Enter/Tab that COMMITS a composition can fire after compositionend
+  // with isComposing already false and keyCode 13/9 — track the commit time to also skip those.
+  var lastCompEnd = 0;
+  ta.addEventListener("compositionend", function(){ lastCompEnd = Date.now(); });
+
   ta.addEventListener("keydown", function(e){
-    if(e.isComposing || e.keyCode === 229) return;   // don't disturb IME composition
+    if(e.isComposing || e.keyCode === 229 || (Date.now() - lastCompEnd) < 50) return; // don't disturb IME composition / its commit key
     if(e.key === "Tab"){
       e.preventDefault();
       if(e.shiftKey) outdent(); else indent();
@@ -570,7 +578,8 @@
     if(!text){ flash("Nothing to copy yet"); return; }
     var ss = ta.selectionStart, se = ta.selectionEnd, st = ta.scrollTop, sl = ta.scrollLeft;
     function restore(){
-      try{ ta.setSelectionRange(ss, se); ta.scrollTop = st; ta.scrollLeft = sl; }catch(_){}
+      // re-focus first: the fallback's temp <textarea> stole focus, so the caret would otherwise be invisible
+      try{ ta.focus(); ta.setSelectionRange(ss, se); ta.scrollTop = st; ta.scrollLeft = sl; }catch(_){}
     }
     if(navigator.clipboard && navigator.clipboard.writeText){
       navigator.clipboard.writeText(text).then(function(){
@@ -599,11 +608,12 @@
   function slugify(s){
     s = (s || "").toLowerCase();
     s = s.replace(CTRL, "").replace(/[\\\/:*?"<>|]+/g, " ");
+    s = s.replace(/\./g, "-");                       // drop dots so "con.txt" can't become a Windows device file
     s = s.replace(/\s+/g, "-").replace(/-+/g, "-");
     s = s.replace(/^[-.]+|[-.]+$/g, "");
     s = s.slice(0, 60).replace(/^[-.]+|[-.]+$/g, "");
-    // avoid Windows reserved device names
-    if(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(s)) s = s + "-outline";
+    // avoid Windows reserved device names (now dot-free, so the whole slug is the basename)
+    if(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(s)) s = "outline-" + s;
     return s;
   }
   function firstLabel(text){
