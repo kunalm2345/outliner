@@ -11,6 +11,5 @@ node_modules/
 
 # Local test / preview artifacts
 .playwright-mcp/
-outliner-demo.png
-outliner-seed-light.png
+outliner-*.png
 *.log
