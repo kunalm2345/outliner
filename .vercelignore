@@ -1,0 +1,6 @@
+# Only the single-file app needs to be deployed
+.git
+.gitignore
+.playwright-mcp/
+outliner-*.png
+*.log
