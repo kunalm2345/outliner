@@ -3,53 +3,34 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="light">
 <title>outline — markdown tree maker</title>
 <style>
-  /* ---------- theme ---------- */
   :root{
-    color-scheme: light dark;
+    color-scheme: light;
     --mono: ui-monospace, "SF Mono", SFMono-Regular, "JetBrains Mono", "Cascadia Code", "Fira Code", Menlo, Consolas, "Liberation Mono", monospace;
-    --fs: 14px;
-    --lh: 1.55;
-    --cols: 80;                 /* page width, in monospace characters */
+    --fs: 16px;
+    --lh: 1.6;
+    --w: 900px;              /* content width — dragged via the right-edge handle */
 
-    --bg:        #fbfbfa;
-    --panel:     #ffffff;
-    --ink:       #16181d;
-    --muted:     #6b7280;
-    --faint:     #6d727c;
-    --line:      #e6e6e3;
-    --line-2:    #d6d7d2;
-    --btn:       #ffffff;
-    --btn-ink:   #16181d;
-    --btn-hover: #f1f1ee;
-    --focus:     #2f6df6;
-    --toast-bg:  #16181d;
-    --toast-ink: #fbfbfa;
-  }
-  @media (prefers-color-scheme: dark){
-    :root{
-      --bg:        #0e1014;
-      --panel:     #14171d;
-      --ink:       #e7e8ea;
-      --muted:     #9aa1ad;
-      --faint:     #9aa3b1;
-      --line:      #242832;
-      --line-2:    #313644;
-      --btn:       #1a1e25;
-      --btn-ink:   #e7e8ea;
-      --btn-hover: #232833;
-      --focus:     #6ea0ff;
-      --toast-bg:  #e7e8ea;
-      --toast-ink: #14171d;
-    }
+    --bg:      #ffffff;
+    --ink:     #1b1c1e;
+    --muted:   #6b7076;
+    --faint:   #90959d;
+    --line:    #ececee;
+    --line-2:  #d3d5d9;
+    --hover:   #f5f5f6;
+    --focus:   #2f6df6;
+    --toast-bg:#1b1c1e;
+    --toast-ink:#ffffff;
   }
 
   *,*::before,*::after{ box-sizing: border-box; }
   html{ -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body{
     margin: 0;
+    height: 100vh;
+    overflow: hidden;
     background: var(--bg);
     color: var(--ink);
     font-family: var(--mono);
@@ -57,190 +38,143 @@
     line-height: var(--lh);
     -webkit-font-smoothing: antialiased;
   }
+  body.dragging{ user-select: none; cursor: ew-resize; }
+  body.dragging *{ cursor: ew-resize !important; }
 
-  /* ---------- shared width helpers ---------- */
-  .bar-in{ width:100%; max-width: 1100px; margin:0 auto; padding: 0 1rem; }
-  main{
-    width:100%;
-    max-width: calc(var(--cols) * 1ch);
-    margin: 1.25rem auto 4rem;
-    padding: 0 1rem;
+  /* ---------- centered, width-adjustable column ---------- */
+  .app{
+    position: relative;
+    width: min(var(--w), calc(100vw - 24px));
+    margin: 0 auto;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
   }
 
-  /* ---------- toolbar ---------- */
-  .bar{
-    position: sticky; top: 0; z-index: 10;
-    background: var(--bg);
-    border-bottom: 1px solid var(--line);
-  }
-  .bar-in{
-    display:flex; align-items:center; gap: 1rem;
-    min-height: 52px; padding-top:.5rem; padding-bottom:.5rem;
-    flex-wrap: wrap;
-  }
-  h1{
-    margin:0; font-size: 15px; font-weight: 600; letter-spacing: .14em;
-    text-transform: uppercase; color: var(--ink); white-space:nowrap;
-  }
-  h1 .dot{ color: var(--faint); font-weight:400; }
-  .controls{ display:flex; align-items:center; gap:.9rem; margin-left:auto; flex-wrap:wrap; }
-  .wfield{ display:flex; align-items:center; gap:.55rem; color: var(--muted); }
-  .wfield label{ font-size:11px; letter-spacing:.12em; text-transform:uppercase; white-space:nowrap; }
-  .wfield output{ font-variant-numeric: tabular-nums; color: var(--ink); min-width: 5ch; text-align:right; }
-  input[type=range]{
-    accent-color: var(--focus);
-    width: clamp(120px, 22vw, 220px);
-    height: 24px; cursor: pointer; background: transparent;
-  }
-  button{
+  /* ---------- top row: wordmark + quiet actions ---------- */
+  .top{ display: flex; align-items: center; padding: 14px 2px 10px; flex: 0 0 auto; }
+  .mark{ font-size: 13px; color: var(--faint); letter-spacing: .02em; user-select: none; }
+  .acts{ margin-left: auto; display: flex; gap: 2px; }
+  .acts button{
     font: inherit; font-size: 13px;
-    color: var(--btn-ink); background: var(--btn);
-    border: 1px solid var(--line-2); border-radius: 7px;
-    padding: .42rem .8rem; cursor: pointer;
-    transition: background .12s ease, border-color .12s ease;
+    color: var(--muted); background: transparent; border: 0;
+    padding: 6px 11px; border-radius: 8px; cursor: pointer;
+    transition: color .12s ease, background .12s ease;
   }
-  button:hover{ background: var(--btn-hover); }
-  button:active{ transform: translateY(1px); }
+  .acts button:hover{ color: var(--ink); background: var(--hover); }
+  .acts button:active{ transform: translateY(1px); }
 
-  /* ---------- panels ---------- */
-  .panel{
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    overflow: hidden;
+  /* ---------- the unified write | tree surface ---------- */
+  .split{
+    flex: 1 1 auto; min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
   }
-  .panel + .panel{ margin-top: 1rem; }
-  .phead{
-    display:flex; align-items:center; gap:.6rem;
-    padding: .55rem .9rem; border-bottom: 1px solid var(--line);
-    color: var(--muted);
-  }
-  .phead .ttl{ font-size:11px; letter-spacing:.14em; text-transform:uppercase; }
-  .phead .meta{ margin-left:auto; font-size:11px; color: var(--faint); font-variant-numeric: tabular-nums; }
-  .phead .mini{ display:flex; gap:.35rem; }
-  .phead .mini button{ padding:.18rem .5rem; font-size:12px; line-height:1; border-radius:6px; }
-
-  textarea, pre.out{
-    margin:0;
-    font-family: var(--mono);
-    font-size: var(--fs);
-    line-height: var(--lh);
+  #src, #out{
+    min-height: 0; height: 100%;
+    margin: 0; padding: 6px 22px 24px 2px;
+    font-family: var(--mono); font-size: var(--fs); line-height: var(--lh);
     tab-size: 4; -moz-tab-size: 4; -o-tab-size: 4;
-    color: var(--ink);
-    background: var(--panel);
+    color: var(--ink); background: transparent;
+    overflow: auto; scrollbar-gutter: stable;
   }
-  textarea{
-    display:block; width:100%;
-    min-height: 38vh; max-height: 70vh;
-    padding: .9rem 1rem;
-    border: 0; outline: 0; resize: vertical;
+  #src{
+    border: 0; outline: 0; resize: none;
     white-space: pre-wrap; overflow-wrap: break-word;
-    overflow:auto; scrollbar-gutter: stable;
   }
-  textarea::placeholder{ color: var(--faint); }
+  #src::placeholder{ color: var(--faint); }
+  #out{
+    padding-left: 22px;
+    border-left: 1px solid var(--line);      /* one hairline, not a box */
+    white-space: pre;                         /* never wrap — keeps connectors aligned */
+    overflow-x: auto;
+    direction: ltr; unicode-bidi: isolate;    /* keep connectors left-anchored for RTL labels */
+  }
+  #out:empty::before{ content: "The tree appears here as you type."; color: var(--faint); }
 
-  pre.out{
-    margin:0; padding: .9rem 1rem;
-    min-height: 6.5rem;
-    white-space: pre;                 /* never wrap — preserves connector columns */
-    overflow-x: auto; overflow-y: hidden;
-    scrollbar-gutter: stable;
-    direction: ltr; unicode-bidi: isolate;   /* keep connectors left-anchored for RTL labels */
+  /* ---------- draggable right-edge width handle ---------- */
+  .grip{
+    position: absolute; top: 0; bottom: 0; right: -11px; width: 22px;
+    display: flex; align-items: center; justify-content: center;
+    background: transparent; border: 0; padding: 0;
+    cursor: ew-resize; touch-action: none; z-index: 5;
   }
-  pre.out:empty::before{
-    content: "Your outline tree will appear here.";
-    color: var(--faint);
+  .grip::before{
+    content: ""; width: 2px; height: 40px; border-radius: 2px;
+    background: var(--line-2);
+    transition: background .12s ease, height .12s ease;
   }
+  .grip:hover::before, .grip.drag::before{ background: var(--muted); height: 72px; }
+  .grip:focus-visible{ outline: 0; }
+  .grip:focus-visible::before{ background: var(--focus); height: 72px; }
 
-  .hint{
-    margin: .55rem .2rem 0; color: var(--muted); font-size: 12px;
-  }
-  .hint kbd{
-    font: inherit; font-size:11px; color: var(--ink);
-    border: 1px solid var(--line-2); border-bottom-width:2px;
-    border-radius: 5px; padding: .02em .4em; background: var(--bg);
-  }
+  /* ---------- footer hint ---------- */
+  .foot{ flex: 0 0 auto; padding: 8px 2px 14px; color: var(--faint); font-size: 12.5px; }
+  .foot b{ color: var(--muted); font-weight: 600; }
 
   /* ---------- focus ---------- */
-  :focus-visible{ outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
-  textarea:focus-visible{ outline-offset: -2px; }
+  :focus-visible{ outline: 2px solid var(--focus); outline-offset: 2px; }
+  #src:focus-visible{ outline: 0; }
 
   /* ---------- toast ---------- */
   .toast{
-    position: fixed; left: 50%; bottom: 1.4rem; transform: translate(-50%, 1.5rem);
+    position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 14px);
     background: var(--toast-bg); color: var(--toast-ink);
-    font-size: 13px; padding: .55rem .95rem; border-radius: 8px;
-    box-shadow: 0 6px 22px rgba(0,0,0,.18);
+    font-size: 13px; padding: 9px 15px; border-radius: 9px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.16);
     opacity: 0; pointer-events: none; z-index: 50;
     transition: opacity .18s ease, transform .18s ease;
   }
   .toast.show{ opacity: 1; transform: translate(-50%, 0); }
 
-  .sr-only{
-    position:absolute; width:1px; height:1px; padding:0; margin:-1px;
-    overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;
-  }
+  .sr-only{ position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 
-  @media (prefers-reduced-motion: reduce){
-    *{ transition: none !important; }
+  @media (prefers-reduced-motion: reduce){ *{ transition: none !important; } }
+
+  /* ---------- small screens: stack, drop the handle ---------- */
+  @media (max-width: 640px){
+    body{ overflow: auto; }
+    .app{ width: 100%; height: auto; min-height: 100vh; padding: 0 14px; }
+    .split{ grid-template-columns: 1fr; }
+    #src{ min-height: 40vh; }
+    #out{ min-height: 34vh; border-left: 0; border-top: 1px solid var(--line); padding-left: 2px; padding-top: 16px; }
+    .grip{ display: none; }
   }
 
   /* ---------- print ---------- */
   @media print{
-    .bar, .hint, .mini, .toast{ display:none !important; }
-    body{ background:#fff; color:#000; }
-    main{ max-width:none; margin:0; padding:0; }
-    .panel{ border:0; }
-    .phead{ display:none; }
-    pre.out{ white-space: pre-wrap; color:#000; background:#fff; overflow:visible; }
+    body{ height:auto; overflow:visible; }
+    .top, .grip, .foot, .toast{ display:none !important; }
+    .app{ width:auto; height:auto; }
+    .split{ grid-template-columns:1fr; }
+    #src{ display:none; }
+    #out{ border:0; color:#000; white-space:pre-wrap; overflow:visible; padding:0; }
   }
 </style>
 </head>
 <body>
-  <header class="bar">
-    <div class="bar-in">
-      <h1>outline<span class="dot">.</span></h1>
-      <div class="controls">
-        <div class="wfield">
-          <label for="w">Width</label>
-          <input id="w" type="range" min="32" max="160" step="1" value="80" aria-label="Page width in characters">
-          <output id="wv" for="w">80 ch</output>
-        </div>
+  <div class="app" id="app">
+    <div class="top">
+      <span class="mark">outline</span>
+      <div class="acts">
         <button id="copy" type="button">Copy</button>
         <button id="dl" type="button">Download .md</button>
       </div>
     </div>
-  </header>
 
-  <main>
-    <section class="panel">
-      <div class="phead">
-        <span class="ttl">Outline</span>
-        <span class="mini">
-          <button id="outdent" type="button" title="Outdent (Shift+Tab)" aria-label="Outdent line">⇤</button>
-          <button id="indent" type="button" title="Indent (Tab)" aria-label="Indent line">⇥</button>
-        </span>
-      </div>
+    <div class="split">
       <label for="src" class="sr-only">Outline source text</label>
       <textarea id="src" spellcheck="false" autocapitalize="off" autocorrect="off"
                 autocomplete="off" wrap="soft"
-                placeholder="Type a title, press Enter for the next line, Tab to nest it deeper…"></textarea>
-    </section>
+                placeholder="Type a line, Enter for the next, Tab to nest it deeper…"></textarea>
+      <pre id="out" aria-label="Rendered outline tree" role="region"></pre>
+    </div>
 
-    <p class="hint">
-      <kbd>Tab</kbd> indent &nbsp;·&nbsp; <kbd>Shift</kbd>+<kbd>Tab</kbd> outdent &nbsp;·&nbsp;
-      <kbd>Enter</kbd> keeps the indent &nbsp;·&nbsp; <kbd>Esc</kbd> then <kbd>Tab</kbd> leaves the editor.
-      Everything is saved locally and works offline.
-    </p>
+    <div class="foot"><b>Tab</b> nest · <b>Shift+Tab</b> outdent · <b>Enter</b> keeps indent · drag the right edge to resize · saved locally</div>
 
-    <section class="panel">
-      <div class="phead">
-        <span class="ttl">Tree</span>
-        <span class="meta" id="meta"></span>
-      </div>
-      <pre class="out" id="out" aria-label="Rendered outline tree" role="region"></pre>
-    </section>
-  </main>
+    <div class="grip" id="grip" role="separator" aria-orientation="vertical"
+         aria-label="Resize width" tabindex="0"></div>
+  </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -249,12 +183,12 @@
   "use strict";
 
   /* ===================== constants ===================== */
-  var TAB_COLS  = 4;      // a tab advances to the next multiple of 4 columns
-  var MAX_DEPTH = 64;     // clamp pathological nesting so prefixes stay bounded
-  var INDENT    = "\t";   // one indent level inserted by the editor
+  var TAB_COLS  = 4;
+  var MAX_DEPTH = 64;
+  var INDENT    = "\t";
   var STORE_KEY = "outliner:v1:text";
-  var WIDTH_KEY = "outliner:v1:cols";
-  var WMIN = 32, WMAX = 160, WDEF = 80;
+  var WIDTH_KEY = "outliner:v1:w";     // content width in px
+  var DEFW = 900, MINW = 460, WCAP = 1600;
 
   var SEED = [
     "SDK Reference",
@@ -284,25 +218,18 @@
   ].join("\n");
 
   /* ===================== element refs ===================== */
-  var ta     = document.getElementById("src");
-  var out    = document.getElementById("out");
-  var meta   = document.getElementById("meta");
-  var slider = document.getElementById("w");
-  var wv     = document.getElementById("wv");
-  var toast  = document.getElementById("toast");
-  var copyBtn   = document.getElementById("copy");
-  var dlBtn     = document.getElementById("dl");
-  var indentBtn = document.getElementById("indent");
-  var outdentBtn= document.getElementById("outdent");
+  var ta      = document.getElementById("src");
+  var out     = document.getElementById("out");
+  var grip    = document.getElementById("grip");
+  var toast   = document.getElementById("toast");
+  var copyBtn = document.getElementById("copy");
+  var dlBtn   = document.getElementById("dl");
 
   /* ===================== guarded storage ===================== */
   var store = (function(){
     var ok = true;
-    try{
-      var k = "__probe__";
-      localStorage.setItem(k, "1");
-      localStorage.removeItem(k);
-    }catch(_){ ok = false; }
+    try{ var k = "__probe__"; localStorage.setItem(k, "1"); localStorage.removeItem(k); }
+    catch(_){ ok = false; }
     return {
       get: function(k){ if(!ok) return null; try{ return localStorage.getItem(k); }catch(_){ return null; } },
       set: function(k,v){ if(!ok) return false; try{ localStorage.setItem(k,v); return true; }catch(_){ return false; } }
@@ -310,52 +237,45 @@
   })();
 
   /* ===================== parsing ===================== */
-  // Strip characters that would corrupt a line/the DOM; keep tabs (treated as content here).
   var CTRL = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g;
   function splitLines(text){ return text.split(/\r\n|\r|\n/); }
 
-  // Measure leading-whitespace column width; return {col, rest} where rest has no leading ws.
   function measure(line){
     var col = 0, i = 0, n = line.length;
     for(; i < n; i++){
       var c = line.charCodeAt(i);
-      if(c === 32){ col += 1; }                       // space
-      else if(c === 9){ col += TAB_COLS - (col % TAB_COLS); } // tab
+      if(c === 32){ col += 1; }
+      else if(c === 9){ col += TAB_COLS - (col % TAB_COLS); }
       else break;
     }
     return { col: col, rest: line.slice(i) };
   }
+  function cleanLabel(rest){ return rest.replace(CTRL, "").replace(/[ \t]+$/, ""); }
 
-  function cleanLabel(rest){
-    return rest.replace(CTRL, "").replace(/[ \t]+$/, "");
-  }
-
-  // Forward pass over an indentation stack -> array of {depth,label}. O(n), iterative.
   function parse(text){
     var lines = splitLines(text);
     var nodes = [];
-    var stack = [];               // strictly increasing column widths
+    var stack = [];
     for(var li = 0; li < lines.length; li++){
       var raw = lines[li];
-      if(!/\S/.test(raw)) continue;             // blank / whitespace-only -> not a node
+      if(!/\S/.test(raw)) continue;
       var m = measure(raw);
       var col = m.col;
       var label = cleanLabel(m.rest);
       while(stack.length && col < stack[stack.length - 1]) stack.pop();
       var depth;
-      if(stack.length === 0){ stack.push(col); depth = 0; }          // baseline / under-baseline root
-      else if(col > stack[stack.length - 1]){ stack.push(col); depth = stack.length - 1; } // strictly deeper
-      else { depth = stack.length - 1; }                            // equal width -> sibling
+      if(stack.length === 0){ stack.push(col); depth = 0; }
+      else if(col > stack[stack.length - 1]){ stack.push(col); depth = stack.length - 1; }
+      else { depth = stack.length - 1; }
       if(depth > MAX_DEPTH) depth = MAX_DEPTH;
       nodes.push({ depth: depth, label: label });
     }
     return nodes;
   }
 
-  // Build a tree from the depth list (depths only ever increase by +1 thanks to the stack).
   function build(nodes){
     var root = { label: null, children: [] };
-    var path = [root];            // path[d] is the parent for a node at depth d
+    var path = [root];
     for(var i = 0; i < nodes.length; i++){
       var d = nodes[i].depth;
       var parent = path[Math.min(d, path.length - 1)] || root;
@@ -367,10 +287,9 @@
     return root;
   }
 
-  // Iterative pre-order render -> ASCII tree string. Roots print bare; descendants get connectors.
   function render(root){
     var lines = [];
-    var stack = [];               // {node, prefix, isRoot, last}
+    var stack = [];
     var roots = root.children;
     for(var i = roots.length - 1; i >= 0; i--){
       stack.push({ node: roots[i], prefix: "", isRoot: true, last: i === roots.length - 1 });
@@ -378,11 +297,8 @@
     while(stack.length){
       var f = stack.pop();
       var label = f.node.label == null ? "" : f.node.label;
-      if(f.isRoot){
-        lines.push(label);
-      }else{
-        lines.push(f.prefix + (f.last ? "└── " : "├── ") + label);
-      }
+      if(f.isRoot){ lines.push(label); }
+      else { lines.push(f.prefix + (f.last ? "└── " : "├── ") + label); }
       var childPrefix = f.isRoot ? "" : f.prefix + (f.last ? "    " : "│   ");
       var ch = f.node.children;
       for(var j = ch.length - 1; j >= 0; j--){
@@ -392,12 +308,11 @@
     return lines.join("\n");
   }
 
-  // Pure: same input string -> byte-identical tree. Memoize the last computation.
   var lastIn = null, lastOut = "";
   function treeOf(text){
     if(text === lastIn) return lastOut;
     var result = render(build(parse(text)));  // compute first; only commit cache on success
-    lastIn = text;                            // so a throw can never poison the memo / hide stale output
+    lastIn = text;
     lastOut = result;
     return result;
   }
@@ -412,9 +327,7 @@
     var tree;
     try{ tree = treeOf(ta.value); }
     catch(err){ out.textContent = "⚠ Couldn't render this outline — your text is safe."; return; }
-    out.textContent = tree;       // textContent only — never innerHTML (no injection, no entity mangling)
-    var count = tree === "" ? 0 : tree.split("\n").length;
-    meta.textContent = count ? (count + (count === 1 ? " line" : " lines")) : "";
+    out.textContent = tree;       // textContent only — never innerHTML
     autosaveSoon();
   }
 
@@ -437,7 +350,6 @@
   function lineStart(v, pos){ return v.lastIndexOf("\n", pos - 1) + 1; }
   function lineEnd(v, pos){ var i = v.indexOf("\n", pos); return i < 0 ? v.length : i; }
 
-  // Replace the current selection with text, preserving the native undo stack where possible.
   function insertText(text){
     ta.focus();
     var ok = false;
@@ -453,18 +365,17 @@
     }
   }
 
-  // Apply a per-line transform to every full line touched by the selection (block indent/outdent).
   function applyBlock(mapLine, isOutdent){
     var v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, dir = ta.selectionDirection;
     var bStart = lineStart(v, s);
-    var ref = e > s ? e - 1 : e;          // selection ending exactly at a line start excludes that line
+    var ref = e > s ? e - 1 : e;
     var lStart = lineStart(v, ref);
     var bEnd = lineEnd(v, lStart);
     var block = v.slice(bStart, bEnd);
     var lines = block.split("\n");
     var newLines = lines.map(mapLine);
     var newBlock = newLines.join("\n");
-    if(newBlock === block) return;        // no-op (e.g. outdent at column 0) — don't dirty undo/caret
+    if(newBlock === block) return;
 
     ta.setSelectionRange(bStart, bEnd);
     insertText(newBlock);
@@ -476,7 +387,6 @@
       else { caret = s - Math.min(-firstDelta, s - bStart); }
       ta.setSelectionRange(caret, caret);
     }else{
-      // keep the same lines selected, preserving the user's anchor/focus order (backward selections)
       try{ ta.setSelectionRange(bStart, bStart + newBlock.length, dir === "backward" ? "backward" : "forward"); }
       catch(_){ ta.setSelectionRange(bStart, bStart + newBlock.length); }
     }
@@ -487,15 +397,13 @@
     var i = 0; while(i < TAB_COLS && line.charAt(i) === " ") i++;
     return line.slice(i);
   }
-
   function indent(){ applyBlock(function(l){ return INDENT + l; }, false); }
   function outdent(){ applyBlock(dedent, true); }
 
   function handleEnter(){
     var v = ta.value, s = ta.selectionStart;
     var ls = lineStart(v, s);
-    var lead = /^[ \t]*/.exec(v.slice(ls, s))[0];   // indent up to the caret on the current line
-    // if the caret sits inside the leading whitespace, use the line's full leading whitespace
+    var lead = /^[ \t]*/.exec(v.slice(ls, s))[0];
     if(lead.length === (s - ls)){
       var full = /^[ \t]*/.exec(v.slice(ls))[0];
       if(full.length > lead.length) lead = full;
@@ -503,49 +411,74 @@
     insertText("\n" + lead);
   }
 
-  // On WebKit/Safari the Enter/Tab that COMMITS a composition can fire after compositionend
-  // with isComposing already false and keyCode 13/9 — track the commit time to also skip those.
   var lastCompEnd = 0;
   ta.addEventListener("compositionend", function(){ lastCompEnd = Date.now(); });
-
   ta.addEventListener("keydown", function(e){
-    if(e.isComposing || e.keyCode === 229 || (Date.now() - lastCompEnd) < 50) return; // don't disturb IME composition / its commit key
-    if(e.key === "Tab"){
-      e.preventDefault();
-      if(e.shiftKey) outdent(); else indent();
-    }else if(e.key === "Enter"){
-      e.preventDefault();
-      handleEnter();
-    }else if(e.key === "Escape"){
-      ta.blur();                                       // keyboard escape hatch out of the Tab-trapped field
-    }
+    if(e.isComposing || e.keyCode === 229 || (Date.now() - lastCompEnd) < 50) return;
+    if(e.key === "Tab"){ e.preventDefault(); if(e.shiftKey) outdent(); else indent(); }
+    else if(e.key === "Enter"){ e.preventDefault(); handleEnter(); }
+    else if(e.key === "Escape"){ ta.blur(); }
   });
-
   ta.addEventListener("input", schedule);
 
-  /* ===================== width control ===================== */
-  function clampCols(c){
-    c = parseInt(c, 10);
-    if(!isFinite(c)) c = WDEF;
-    if(c < WMIN) c = WMIN;
-    if(c > WMAX) c = WMAX;
-    return c;
+  /* ===================== width control (drag the right edge) ===================== */
+  function maxW(){ return Math.max(MINW, Math.min(WCAP, window.innerWidth - 24)); }
+  function clampW(px){
+    px = parseInt(px, 10);
+    if(!isFinite(px)) px = DEFW;
+    var mx = maxW();
+    if(px < MINW) px = MINW;
+    if(px > mx) px = mx;
+    return px;
   }
-  var widthRaf = 0, pendingCols = WDEF;
-  function applyWidth(c, persist){
-    c = clampCols(c);
-    pendingCols = c;
-    if(slider.value !== String(c)) slider.value = String(c);
-    wv.textContent = c + " ch";
-    if(!widthRaf){
-      widthRaf = requestAnimationFrame(function(){
-        widthRaf = 0;
-        document.documentElement.style.setProperty("--cols", String(pendingCols));
+  var curW = DEFW, wRaf = 0, pendW = DEFW;
+  function applyW(px, persist){
+    curW = clampW(px);
+    pendW = curW;
+    if(!wRaf){
+      wRaf = requestAnimationFrame(function(){
+        wRaf = 0;
+        document.documentElement.style.setProperty("--w", pendW + "px");
       });
     }
-    if(persist) store.set(WIDTH_KEY, String(c));
+    grip.setAttribute("aria-valuenow", String(curW));
+    grip.setAttribute("aria-valuemax", String(maxW()));
+    if(persist) store.set(WIDTH_KEY, String(curW));
   }
-  slider.addEventListener("input", function(){ applyWidth(slider.value, true); });
+
+  // drag: the column is centered, so its right edge sits at (viewport-center + width/2)
+  function widthFromPointer(clientX){ return 2 * (clientX - window.innerWidth / 2); }
+  var dragging = false;
+  grip.addEventListener("pointerdown", function(e){
+    dragging = true;
+    grip.classList.add("drag");
+    document.body.classList.add("dragging");
+    try{ grip.setPointerCapture(e.pointerId); }catch(_){}
+    e.preventDefault();
+  });
+  grip.addEventListener("pointermove", function(e){
+    if(!dragging) return;
+    applyW(widthFromPointer(e.clientX), false);
+  });
+  function endDrag(e){
+    if(!dragging) return;
+    dragging = false;
+    grip.classList.remove("drag");
+    document.body.classList.remove("dragging");
+    try{ grip.releasePointerCapture(e.pointerId); }catch(_){}
+    store.set(WIDTH_KEY, String(curW));
+  }
+  grip.addEventListener("pointerup", endDrag);
+  grip.addEventListener("pointercancel", endDrag);
+  grip.addEventListener("dblclick", function(){ applyW(DEFW, true); });   // reset to default
+  grip.addEventListener("keydown", function(e){
+    var step = e.shiftKey ? 96 : 24;
+    if(e.key === "ArrowLeft"){ applyW(curW - step, true); e.preventDefault(); }
+    else if(e.key === "ArrowRight"){ applyW(curW + step, true); e.preventDefault(); }
+    else if(e.key === "Home"){ applyW(MINW, true); e.preventDefault(); }
+    else if(e.key === "End"){ applyW(maxW(), true); e.preventDefault(); }
+  });
+  window.addEventListener("resize", function(){ applyW(curW, false); });
 
   /* ===================== feedback ===================== */
   var toastT = 0;
@@ -560,25 +493,19 @@
   function legacyCopy(text){
     try{
       var tmp = document.createElement("textarea");
-      tmp.value = text;
-      tmp.setAttribute("readonly", "");
-      tmp.style.position = "fixed";
-      tmp.style.top = "-1000px";
-      tmp.style.opacity = "0";
-      document.body.appendChild(tmp);
-      tmp.select();
+      tmp.value = text; tmp.setAttribute("readonly", "");
+      tmp.style.position = "fixed"; tmp.style.top = "-1000px"; tmp.style.opacity = "0";
+      document.body.appendChild(tmp); tmp.select();
       var ok = document.execCommand("copy");
       document.body.removeChild(tmp);
       return ok;
     }catch(_){ return false; }
   }
-
   function doCopy(){
     var text = treeOf(ta.value);
     if(!text){ flash("Nothing to copy yet"); return; }
     var ss = ta.selectionStart, se = ta.selectionEnd, st = ta.scrollTop, sl = ta.scrollLeft;
     function restore(){
-      // re-focus first: the fallback's temp <textarea> stole focus, so the caret would otherwise be invisible
       try{ ta.focus(); ta.setSelectionRange(ss, se); ta.scrollTop = st; ta.scrollLeft = sl; }catch(_){}
     }
     if(navigator.clipboard && navigator.clipboard.writeText){
@@ -598,8 +525,7 @@
   function fenceFor(text){
     var max = 0, m = text.match(/`+/g);
     if(m){ for(var i = 0; i < m.length; i++) if(m[i].length > max) max = m[i].length; }
-    var n = Math.max(3, max + 1);
-    return new Array(n + 1).join("`");
+    return new Array(Math.max(3, max + 1) + 1).join("`");
   }
   function toMarkdown(text){
     var fence = fenceFor(text);
@@ -608,18 +534,14 @@
   function slugify(s){
     s = (s || "").toLowerCase();
     s = s.replace(CTRL, "").replace(/[\\\/:*?"<>|]+/g, " ");
-    s = s.replace(/\./g, "-");                       // drop dots so "con.txt" can't become a Windows device file
+    s = s.replace(/\./g, "-");
     s = s.replace(/\s+/g, "-").replace(/-+/g, "-");
     s = s.replace(/^[-.]+|[-.]+$/g, "");
     s = s.slice(0, 60).replace(/^[-.]+|[-.]+$/g, "");
-    // avoid Windows reserved device names (now dot-free, so the whole slug is the basename)
     if(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(s)) s = "outline-" + s;
     return s;
   }
-  function firstLabel(text){
-    var nodes = parse(text);
-    return nodes.length ? nodes[0].label : "";
-  }
+  function firstLabel(text){ var nodes = parse(text); return nodes.length ? nodes[0].label : ""; }
   function doDownload(){
     var text = treeOf(ta.value);
     var md = toMarkdown(text);
@@ -629,29 +551,24 @@
       var url = URL.createObjectURL(blob);
       var a = document.createElement("a");
       a.href = url; a.download = name; a.style.display = "none";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
       setTimeout(function(){ URL.revokeObjectURL(url); }, 1500);
       flash("Saved " + name);
-    }catch(_){
-      flash("Download failed");
-    }
+    }catch(_){ flash("Download failed"); }
   }
 
   copyBtn.addEventListener("click", doCopy);
   dlBtn.addEventListener("click", doDownload);
-  indentBtn.addEventListener("click", function(){ ta.focus(); indent(); });
-  outdentBtn.addEventListener("click", function(){ ta.focus(); outdent(); });
 
   /* ===================== init (restore before first paint) ===================== */
-  applyWidth(store.get(WIDTH_KEY) || WDEF, false);
-  // flush the width var synchronously so there's no first-frame reflow
-  document.documentElement.style.setProperty("--cols", String(clampCols(store.get(WIDTH_KEY) || WDEF)));
+  grip.setAttribute("aria-valuemin", String(MINW));
+  var w0 = clampW(store.get(WIDTH_KEY) || DEFW);
+  document.documentElement.style.setProperty("--w", w0 + "px");   // sync, no first-frame reflow
+  applyW(w0, false);
 
   var saved = store.get(STORE_KEY);
   ta.value = (typeof saved === "string") ? saved : SEED;
-  renderNow();   // synchronous first render — no empty flash, no racing rAF
+  renderNow();   // synchronous first render — no empty flash
 
 })();
 </script>
